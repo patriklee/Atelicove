@@ -48,6 +48,7 @@ const statusConfig = {
     },
   },
 };
+const statusOrder = Object.keys(statusConfig);
 
 const formatRelativeTime = (value, now = Date.now()) => {
   if (!value) return 'Not available';
@@ -103,7 +104,7 @@ function BudgetUsage({ project }) {
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
-        {formatMoney(health.spent)} / {formatMoney(health.budget)}
+        {formatMoney(health.budget)}
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.125 }}>
         {Math.max(0, health.percent)}% used
@@ -119,45 +120,8 @@ function BudgetUsage({ project }) {
 }
 
 function ProjectTeams({ teams = [] }) {
-  if (!teams.length) {
-    return <Typography variant="body2" color="text.secondary">Unassigned</Typography>;
-  }
-
-  const teamNames = teams.map(team => team.teamName || `Team #${team.teamID}`);
-  const visibleTeams = teams.slice(0, 3);
   return (
-    <Tooltip title={teamNames.join(', ')} placement="top">
-      <Box
-        aria-label={`Teams: ${teamNames.join(', ')}`}
-        sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap', minWidth: 0 }}
-      >
-        {visibleTeams.map(team => (
-          <Chip
-            key={team.teamID}
-            size="small"
-            variant="outlined"
-            label={team.teamName || `Team #${team.teamID}`}
-            sx={{
-              maxWidth: 82,
-              bgcolor: 'background.paper',
-              '& .MuiChip-label': {
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              },
-            }}
-          />
-        ))}
-        {teams.length > visibleTeams.length && (
-          <Chip
-            size="small"
-            label={`+${teams.length - visibleTeams.length}`}
-            aria-label={`${teams.length - visibleTeams.length} more teams`}
-            sx={{ flex: '0 0 auto', bgcolor: 'brand.soft', color: 'primary.dark' }}
-          />
-        )}
-      </Box>
-    </Tooltip>
+    <Typography variant="body2" fontWeight={600} color="primary.main">{teams.length}</Typography>
   );
 }
 
@@ -205,17 +169,27 @@ export default function ProjectList({
   const [details, setDetails] = useState(null);
   const [orderBy, setOrderBy] = useState('projectName');
   const [order, setOrder] = useState('asc');
+  const [statusSortIndex, setStatusSortIndex] = useState(0);
   const handleSort = column => {
-    setOrder(orderBy === column && order === 'asc' ? 'desc' : 'asc');
+    if (column === 'status') {
+      setStatusSortIndex(index => orderBy === 'status' ? (index + 1) % statusOrder.length : 0);
+      setOrder('asc');
+    } else {
+      setOrder(orderBy === column && order === 'asc' ? 'desc' : 'asc');
+    }
     setOrderBy(column);
   };
   const sortValue = project => {
     switch (orderBy) {
       case 'projectName': return project.projectName || `Project #${project.projectID}`;
-      case 'status': return statusConfig[project.projectStatus || 'OPEN']?.label || (project.projectStatus || 'OPEN').replaceAll('_', ' ');
+      case 'projectID': return Number(project.projectID ?? 0);
+      case 'status': {
+        const index = statusOrder.indexOf(project.projectStatus || 'OPEN');
+        return index < 0 ? statusOrder.length : (index - statusSortIndex + statusOrder.length) % statusOrder.length;
+      }
       case 'progress': return getProjectHealth(project).percent ?? -1;
       case 'budget': return Number(project.budget ?? 0);
-      case 'teams': return (project.teams || []).map(team => team.teamName || `Team #${team.teamID}`).sort().join(', ');
+      case 'teams': return (project.teams || []).length;
       case 'workOrders': return (project.workOrders || []).length;
       case 'updated': return Date.parse(project.lastModifiedAt) || 0;
       default: return '';
@@ -236,6 +210,7 @@ export default function ProjectList({
             <TableRow>
               {[
                 ['projectName', 'Project'],
+                ['projectID', 'ID'],
                 ['status', 'Status'],
                 ['progress', 'Progress'],
                 ['budget', 'Budget'],
@@ -243,8 +218,14 @@ export default function ProjectList({
                 ['workOrders', 'Work Orders'],
                 ['updated', 'Updated'],
               ].map(([column, label]) => (
-                <TableCell key={column} align={column === 'workOrders' ? 'center' : 'left'} sortDirection={orderBy === column ? order : false}>
-                  <AppTableSortLabel active={orderBy === column} direction={orderBy === column ? order : 'asc'} onClick={() => handleSort(column)}>
+                <TableCell key={column} align={column === 'teams' || column === 'workOrders' ? 'center' : 'left'} sortDirection={orderBy === column ? order : false}>
+                  <AppTableSortLabel
+                    active={orderBy === column}
+                    direction={orderBy === column ? order : 'asc'}
+                    onClick={() => handleSort(column)}
+                    aria-label={column === 'status' && orderBy === 'status' ? `Status: ${statusConfig[statusOrder[statusSortIndex]].label} first` : undefined}
+                    title={column === 'status' ? `Cycle statuses: ${statusOrder.map(status => statusConfig[status].label).join(' → ')}` : undefined}
+                  >
                     {label}
                   </AppTableSortLabel>
                 </TableCell>
@@ -271,16 +252,14 @@ export default function ProjectList({
                     <TableNavigationButton onClick={() => onOpen(project)}>
                       {projectName}
                     </TableNavigationButton>
-                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mt: 0.25 }}>
-                      Project #{project.projectID}
-                    </Typography>
                   </TableCell>
+                  <TableCell>{project.projectID}</TableCell>
                   <TableCell>
                     <Chip size="small" variant="outlined" label={status.label} sx={status.sx} />
                   </TableCell>
                   <TableCell><ProjectProgress project={project} /></TableCell>
                   <TableCell><ButtonBase onClick={() => setDetails({ project, mode: 'Budget' })} aria-label={`View budget for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><BudgetUsage project={project} /></ButtonBase></TableCell>
-                  <TableCell><ButtonBase onClick={() => setDetails({ project, mode: 'Teams' })} aria-label={`View teams for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><ProjectTeams teams={teams} /></ButtonBase></TableCell>
+                  <TableCell align="center"><ButtonBase onClick={() => setDetails({ project, mode: 'Teams' })} aria-label={`View teams for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><ProjectTeams teams={teams} /></ButtonBase></TableCell>
                   <TableCell align="center"><ButtonBase onClick={() => setDetails({ project, mode: 'Work Orders' })} aria-label={`View work orders for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><WorkOrderCount workOrders={workOrders} /></ButtonBase></TableCell>
                   <TableCell><UpdatedTime value={project.lastModifiedAt} /></TableCell>
                   <TableCell align="right">
@@ -294,7 +273,7 @@ export default function ProjectList({
             {!activeProjects.length && (
               <EntityEmptyState
                 message="No active projects found."
-                colSpan={8}
+                colSpan={9}
               />
             )}
           </TableBody>

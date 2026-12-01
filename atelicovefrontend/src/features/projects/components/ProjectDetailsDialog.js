@@ -24,7 +24,7 @@ export default function ProjectDetailsDialog({ details, onClose }) {
     const teams = project.teams || [];
     const hasMembers = teams.some(team => team.workers?.length);
     columns = ['Team', ...(hasMembers ? ['Members'] : [])];
-    rows = teams.map(team => [team.teamName || `Team #${team.teamID}`, ...(hasMembers ? [(team.workers || []).map(worker => [workerName(worker), worker.email || worker.workerEmail, worker.roleTitle].filter(Boolean).join(' · ')).filter(Boolean).join(', ')] : [])]);
+    rows = teams.map(team => [team.teamName || `Team #${team.teamID}`, ...(hasMembers ? [(team.workers || []).map(workerName).filter(Boolean).join(', ')] : [])]);
   } else if (mode === 'Work Orders') {
     const orders = project.workOrders || [];
     const fields = [
@@ -51,7 +51,10 @@ export default function ProjectDetailsDialog({ details, onClose }) {
           </Table>
         </TableContainer>
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+      <DialogActions>
+        {mode === 'Teams' && <Button disabled>Edit</Button>}
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }

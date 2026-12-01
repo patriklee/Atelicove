@@ -3,10 +3,24 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../../theme';
 import ProjectList from './ProjectList';
 
+// Load the real row button independently of the unrelated router navigation helpers.
+jest.mock('../../../shared/components/navigation', () => ({
+  TableNavigationButton: jest.requireActual('../../../shared/components/navigation/TableNavigationButton').default,
+}));
+
 const projects = [
   { projectID: 1, projectName: 'Alpha', projectStatus: 'OPEN', budget: 100, lastModifiedAt: '2026-01-01', teams: [{ teamID: 4, teamName: 'Electrical' }] },
   { projectID: 2, projectName: 'Beta', projectStatus: 'IN_REVIEW', budget: 500, lastModifiedAt: '2026-02-01' },
   { projectID: 3, projectName: 'Archived project', projectStatus: 'COMPLETE', archived: true },
+];
+
+const statusProjects = [
+  { projectID: 10, projectName: 'Completed project', projectStatus: 'COMPLETE' },
+  { projectID: 11, projectName: 'Planning project', projectStatus: 'OPEN' },
+  { projectID: 12, projectName: 'Review project', projectStatus: 'IN_REVIEW' },
+  { projectID: 13, projectName: 'Unspecified project' },
+  { projectID: 14, projectName: 'Unknown project', projectStatus: 'ON_HOLD' },
+  { projectID: 15, projectName: 'Archived project', projectStatus: 'COMPLETE', archived: true },
 ];
 
 const renderList = (overrides = {}) => {
@@ -15,8 +29,12 @@ const renderList = (overrides = {}) => {
   return props;
 };
 
+const displayedStatuses = () => screen.getAllByRole('row').slice(1).map(row => (
+  within(row).getByText(/^(Planning|Needs Review|Complete|ON HOLD)$/).textContent
+));
+
 test('shows active projects without search or selectable filters and keeps project actions', () => {
-  const props = renderList();
+  const { onOpen, onEdit } = renderList();
   expect(screen.queryByText('Archived project')).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -24,8 +42,8 @@ test('shows active projects without search or selectable filters and keeps proje
   expect(firstRow.getByText('Alpha')).toBeTruthy();
   fireEvent.click(firstRow.getByRole('button', { name: 'Alpha' }));
   fireEvent.click(firstRow.getByRole('button', { name: 'Edit Project' }));
-  expect(props.onOpen).toHaveBeenCalledWith(projects[0]);
-  expect(props.onEdit).toHaveBeenCalledWith(projects[0]);
+  expect(onOpen).toHaveBeenCalledWith(projects[0]);
+  expect(onEdit).toHaveBeenCalledWith(projects[0]);
 });
 
 test('keeps configuration editing unavailable without management permission', () => {
@@ -35,9 +53,37 @@ test('keeps configuration editing unavailable without management permission', ()
 });
 
 
+test('cycles Status groups and keeps every active project visible', () => {
+  renderList({ projects: statusProjects });
+
+  [
+    ['Planning', 'Planning', 'Needs Review', 'Complete', 'ON HOLD'],
+    ['Needs Review', 'Complete', 'Planning', 'Planning', 'ON HOLD'],
+    ['Complete', 'Planning', 'Planning', 'Needs Review', 'ON HOLD'],
+    ['Planning', 'Planning', 'Needs Review', 'Complete', 'ON HOLD'],
+  ].forEach(expected => {
+    fireEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    expect(displayedStatuses()).toEqual(expected);
+    expect(screen.queryByText('Archived project')).toBeNull();
+    statusProjects.filter(project => !project.archived).forEach(project => {
+      expect(screen.getByRole('button', { name: project.projectName })).toBeTruthy();
+    });
+  });
+});
+
+test('resets Status grouping to Planning after sorting another column', () => {
+  renderList({ projects: statusProjects });
+  fireEvent.click(screen.getByRole('button', { name: /^Status/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Status/ }));
+  expect(displayedStatuses()[0]).toBe('Needs Review');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Status/ }));
+  expect(displayedStatuses()).toEqual(['Planning', 'Planning', 'Needs Review', 'Complete', 'ON HOLD']);
+});
+
 test.each([
   ['Project', 'Beta', 'Alpha'],
-  ['Status', 'Beta', 'Alpha'],
   ['Budget', 'Alpha', 'Beta'],
   ['Teams', 'Beta', 'Alpha'],
   ['Updated', 'Alpha', 'Beta'],
