@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../../theme';
 import AdminDashboard, { AdminGlobalControls } from './AdminDashboard';
 import useAdminDashboard from './useAdminDashboard';
+import { apiFetch } from '../../../shared/api';
 
 const mockNavigate = jest.fn();
 
@@ -11,6 +13,7 @@ jest.mock('../../../Components/AuthContext', () => ({
   useAuth: () => ({ user: { workerID: 7, isAdmin: true } }),
 }));
 jest.mock('./useAdminDashboard');
+jest.mock('../../../shared/api', () => ({ apiFetch: jest.fn() }));
 
 beforeEach(() => mockNavigate.mockClear());
 
@@ -57,6 +60,43 @@ test('keeps an empty dashboard useful and stable', () => {
   expect(screen.getByText('No assignments')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
   expect(mockNavigate).toHaveBeenCalledWith('/admin/projects/new');
+});
+
+test.each(['Edit', 'Close', 'Escape', 'backdrop'])('opens project information from the overview and handles %s', async method => {
+  const project = { projectID: 2, projectName: 'Office Renovation', projectStatus: 'OPEN', description: 'Renovate the office' };
+  apiFetch.mockResolvedValue(project);
+  useAdminDashboard.mockReturnValue({
+    data: { projects: [project], workOrders: [], companies: [], workers: [] },
+    loading: false,
+    deadlines: [],
+    upcomingDeadlines: [],
+  });
+  renderDashboard();
+  const table = screen.getByRole('table', { name: 'Project health overview' });
+  const button = within(table).getByRole('button', { name: project.projectName });
+  act(() => button.focus());
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog');
+  expect(await within(dialog).findByText(project.description)).toBeTruthy();
+  expect(apiFetch).toHaveBeenCalledWith('/projects/2');
+  expect(within(dialog).getByText('Project ID')).toBeTruthy();
+  expect(within(dialog).queryByRole('textbox')).toBeNull();
+  const editButton = within(dialog).getByRole('button', { name: 'Edit' });
+  const closeButton = within(dialog).getByRole('button', { name: 'Close' });
+  expect(within(dialog).getAllByRole('button')).toEqual([editButton, closeButton]);
+  expect(within(dialog).queryByText('Project Work Orders')).toBeNull();
+  if (method === 'Edit') fireEvent.click(editButton);
+  if (method === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
+  else if (method === 'backdrop') {
+    // eslint-disable-next-line testing-library/no-node-access -- MUI handles backdrop clicks on the dialog container.
+    const backdropTarget = dialog.parentElement;
+    fireEvent.mouseDown(backdropTarget);
+    fireEvent.click(backdropTarget);
+  } else fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('table', { name: 'Project health overview' })).toBe(table);
+  expect(button).toHaveFocus();
+  expect(mockNavigate.mock.calls).toEqual(method === 'Edit' ? [['/admin/projects/2/edit']] : []);
 });
 
 test('opens alert records in a dialog before navigating to a detail page', () => {

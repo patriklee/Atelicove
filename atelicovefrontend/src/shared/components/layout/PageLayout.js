@@ -49,7 +49,7 @@ export const PageContent = ({ children, sx, ...props }) => (
   </Box>
 );
 
-export const PageHeader = ({ title, subtitle, actions: actionsProp, context, sx }) => {
+export const PageHeader = ({ title, subtitle, titleActions, actions: actionsProp, context, sx }) => {
   const sharedActions = useContext(PageHeaderActionsContext);
   const actions = actionsProp ?? sharedActions;
 
@@ -63,7 +63,10 @@ export const PageHeader = ({ title, subtitle, actions: actionsProp, context, sx 
     >
       <Box>
         {context}
-        <Typography variant="h4" component="h1" color="text.primary">{title}</Typography>
+        <Stack direction="row" alignItems="center" sx={{ gap: 2, flexWrap: 'wrap' }}>
+          <Typography variant="h4" component="h1" color="text.primary">{title}</Typography>
+          {titleActions}
+        </Stack>
         {subtitle && (
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>
         )}

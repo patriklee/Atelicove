@@ -1,9 +1,11 @@
 import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
 import { formatDateTime, formatMoney } from '../../../model';
 import { AppAlert } from '../../../shared/icons';
 import useProjectsPage from '../hooks/useProjectsPage';
 
 export default function ProjectInfoDialog({ projectID, onClose }) {
+  const navigate = useNavigate();
   const { selectedProject: project, loading, message } = useProjectsPage({
     routeProjectID: projectID, mode: 'details', canManage: false,
   });
@@ -41,7 +43,10 @@ export default function ProjectInfoDialog({ projectID, onClose }) {
             </Stack>
           )}
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+      <DialogActions>
+        <Button onClick={() => navigate(`/admin/projects/${projectID}/edit`)}>Edit</Button>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }

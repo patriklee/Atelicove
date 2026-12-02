@@ -24,7 +24,7 @@ const statusProjects = [
 ];
 
 const renderList = (overrides = {}) => {
-  const props = { projects, canManage: true, onOpen: jest.fn(), onEdit: jest.fn(), ...overrides };
+  const props = { projects, onOpen: jest.fn(), ...overrides };
   render(<ThemeProvider theme={theme}><ProjectList {...props} /></ThemeProvider>);
   return props;
 };
@@ -33,21 +33,21 @@ const displayedStatuses = () => screen.getAllByRole('row').slice(1).map(row => (
   within(row).getByText(/^(Planning|Needs Review|Complete|ON HOLD)$/).textContent
 ));
 
-test('shows active projects without search or selectable filters and keeps project actions', () => {
-  const { onOpen, onEdit } = renderList();
+test('shows active projects without search or selectable filters and keeps project navigation', () => {
+  const { onOpen } = renderList();
   expect(screen.queryByText('Archived project')).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
   const firstRow = within(screen.getAllByRole('row')[1]);
   expect(firstRow.getByText('Alpha')).toBeTruthy();
   fireEvent.click(firstRow.getByRole('button', { name: 'Alpha' }));
-  fireEvent.click(firstRow.getByRole('button', { name: 'Edit Project' }));
   expect(onOpen).toHaveBeenCalledWith(projects[0]);
-  expect(onEdit).toHaveBeenCalledWith(projects[0]);
 });
 
-test('keeps configuration editing unavailable without management permission', () => {
-  renderList({ canManage: false });
+test('omits the Actions column and its edit buttons', () => {
+  renderList();
+  expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+  expect(screen.getAllByRole('columnheader')).toHaveLength(8);
   expect(screen.getAllByRole('button', { name: /^(Alpha|Beta)$/ })).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Edit Project' })).toBeNull();
 });

@@ -52,6 +52,7 @@ import {
   isDeadlineToday,
 } from './dashboardUtils';
 import { DashboardPanel, DashboardSectionHeading } from './components/DashboardPanel';
+import ProjectInfoDialog from '../../projects/components/ProjectInfoDialog';
 
 const dashboardContentGridSx = {
   display: 'grid',
@@ -602,7 +603,8 @@ function ProjectStatus({ status = 'OPEN' }) {
   );
 }
 
-function ProjectOverviewTable({ projects, onNavigate }) {
+function ProjectOverviewTable({ projects }) {
+  const [selectedProjectID, setSelectedProjectID] = useState(null);
   return (
     <DashboardPanel sx={{
       p: { xs: 2, md: 2.5 },
@@ -630,7 +632,7 @@ function ProjectOverviewTable({ projects, onNavigate }) {
               <TableRow key={project.projectID} hover>
                 <TableCell sx={{ minWidth: 180 }}>
                   <TableNavigationButton
-                    onClick={() => onNavigate(`/admin/projects/${project.projectID}`)}
+                    onClick={() => setSelectedProjectID(project.projectID)}
                     sx={{
                       p: 0,
                       minWidth: 0,
@@ -658,6 +660,9 @@ function ProjectOverviewTable({ projects, onNavigate }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {selectedProjectID !== null && (
+        <ProjectInfoDialog projectID={selectedProjectID} onClose={() => setSelectedProjectID(null)} />
+      )}
     </DashboardPanel>
   );
 }
@@ -1233,7 +1238,7 @@ export default function AdminDashboard({ dashboard, headerActions }) {
         <>
           <OperationsOverview data={data} onNavigate={navigate} />
           <Box sx={{ ...dashboardContentGridSx, alignItems: 'stretch' }}>
-            <ProjectOverviewTable projects={data.projects} onNavigate={navigate} />
+            <ProjectOverviewTable projects={data.projects} />
             <Box sx={{ height: { lg: '100%' }, minHeight: 0 }}>
               <Stack
                 spacing={3}

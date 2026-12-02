@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Box,
   Button,
@@ -16,7 +16,6 @@ import { AppAlert, icons } from '../../shared/icons';
 import ProjectList from './components/ProjectList';
 import ProjectForm from './components/ProjectForm';
 import ProjectWorkspace from './components/ProjectWorkspace';
-import ProjectInfoDialog from './components/ProjectInfoDialog';
 import useProjectsPage from './hooks/useProjectsPage';
 
 function PortfolioSummary({ projects }) {
@@ -53,8 +52,6 @@ function PortfolioSummary({ projects }) {
 const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [workspaceProjectID, setWorkspaceProjectID] = useState(null);
-  const closeWorkspace = () => setWorkspaceProjectID(null);
   const isWorkerEdit = mode === 'worker-edit';
   const canManage = user?.isAdmin === true && !isWorkerEdit;
   const isCreating = mode === 'create';
@@ -137,6 +134,11 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
     <PageContainer>
       <PageHeader
         title={pageTitle}
+        titleActions={selectedProject && canManage && !isEditing && !selectedProject.archived && (
+          <Button component={Link} to={`/admin/projects/${selectedProject.projectID}/edit`} variant="outlined">
+            Edit Project
+          </Button>
+        )}
         subtitle={selectedProject ? selectedProject.description : subtitle}
         context={selectedProject && (
           <Chip
@@ -149,26 +151,17 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
       <PageSections>
       {message && <AppAlert severity={message.severity}>{message.text}</AppAlert>}
 
-      {!isPortfolio && <Stack direction="row" spacing={1}>
-        {!isPortfolio && !isWorkerEdit && (
+      {(isCreating || isEditing) && <Stack direction="row" spacing={1}>
           <Button component={Link} to={isEditing ? workspacePath : '/admin/projects/active'}>
             {isEditing ? 'Project Workspace' : 'Active Projects'}
           </Button>
-        )}
-        {selectedProject && canManage && !isEditing && !selectedProject.archived && (
-          <Button component={Link} to={`/admin/projects/${selectedProject.projectID}/edit`} variant="outlined">
-            Edit Project
-          </Button>
-        )}
       </Stack>}
 
       {isCreating && <PortfolioSummary projects={visibleProjects} />}
       {isPortfolio && (
         <ProjectList
           projects={visibleProjects}
-          canManage={canManage}
-          onEdit={project => navigate(`/admin/projects/${project.projectID}/edit`)}
-          onOpen={project => setWorkspaceProjectID(project.projectID)}
+          onOpen={project => navigate(projectPathFor(user, project.projectID))}
         />
       )}
 
@@ -192,9 +185,6 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
 
       {projectWorkspace}
       </PageSections>
-      {workspaceProjectID !== null && (
-        <ProjectInfoDialog projectID={workspaceProjectID} onClose={closeWorkspace} />
-      )}
     </PageContainer>
   );
 };

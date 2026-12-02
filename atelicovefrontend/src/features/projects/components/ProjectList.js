@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Box,
-  Button,
   ButtonBase,
   Chip,
   LinearProgress,
@@ -162,8 +161,6 @@ function UpdatedTime({ value }) {
 
 export default function ProjectList({
   projects,
-  canManage,
-  onEdit,
   onOpen,
 }) {
   const [details, setDetails] = useState(null);
@@ -230,7 +227,6 @@ export default function ProjectList({
                   </AppTableSortLabel>
                 </TableCell>
               ))}
-              <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -262,18 +258,13 @@ export default function ProjectList({
                   <TableCell align="center"><ButtonBase onClick={() => setDetails({ project, mode: 'Teams' })} aria-label={`View teams for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><ProjectTeams teams={teams} /></ButtonBase></TableCell>
                   <TableCell align="center"><ButtonBase onClick={() => setDetails({ project, mode: 'Work Orders' })} aria-label={`View work orders for ${projectName}`} sx={{ display: 'block', width: '100%', textAlign: 'inherit', borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}><WorkOrderCount workOrders={workOrders} /></ButtonBase></TableCell>
                   <TableCell><UpdatedTime value={project.lastModifiedAt} /></TableCell>
-                  <TableCell align="right">
-                    {canManage && (
-                      <Button size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => onEdit(project)}>Edit Project</Button>
-                    )}
-                  </TableCell>
                 </TableRow>
               );
             })}
             {!activeProjects.length && (
               <EntityEmptyState
                 message="No active projects found."
-                colSpan={9}
+                colSpan={8}
               />
             )}
           </TableBody>
