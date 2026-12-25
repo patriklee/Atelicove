@@ -6,17 +6,23 @@ import AdminDashboard, { AdminGlobalControls } from './AdminDashboard';
 import { getDashboardDeadlines } from './dashboardUtils';
 import useAdminDashboard from './useAdminDashboard';
 import { apiFetch } from '../../../shared/api';
+import { clearStoredAuth } from '../../../shared/auth/authStorage';
 
 const mockNavigate = jest.fn();
+let mockWorkerID = 7;
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
 jest.mock('../../../Components/AuthContext', () => ({
-  useAuth: () => ({ user: { workerID: 7, isAdmin: true } }),
+  useAuth: () => ({ user: { workerID: mockWorkerID, isAdmin: true } }),
 }));
 jest.mock('./useAdminDashboard');
 jest.mock('../../../shared/api', () => ({ apiFetch: jest.fn() }));
 
-beforeEach(() => mockNavigate.mockClear());
+beforeEach(() => {
+  mockNavigate.mockClear();
+  mockWorkerID = 7;
+  window.localStorage.clear();
+});
 
 const DashboardUnderTest = () => <AdminDashboard dashboard={useAdminDashboard()} />;
 
@@ -99,12 +105,13 @@ test.each(['Edit', 'Close', 'Escape', 'backdrop'])('opens project information fr
   expect(mockNavigate.mock.calls).toEqual(method === 'Edit' ? [['/admin/projects/2/edit']] : []);
 });
 
-test('opens alert records in a dialog before navigating to a detail page', () => {
+test('opens a work order summary from Alerts and returns to the alert list on close', async () => {
   const reviewOrder = {
     workOrderID: 42,
     status: 'IN_REVIEW',
     company: { companyName: 'Atelicove Manufacturing' },
     workers: [{ workerID: 7, firstName: 'Alex', lastName: 'Morgan' }],
+    comment: 'Inspect the new equipment',
   };
   const reviewAlert = {
     id: 'work-order-review',
@@ -134,13 +141,113 @@ test('opens alert records in a dialog before navigating to a detail page', () =>
 
   renderGlobalControls(useAdminDashboard());
   fireEvent.click(screen.getByRole('button', { name: 'Alerts (1)' }));
-  fireEvent.click(screen.getByRole('button', { name: /Work orders awaiting review/i }));
+  fireEvent.click(screen.getByRole('button', { name: /^Work orders awaiting review/i }));
 
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByRole('table', { name: 'Work orders awaiting review records' })).toBeTruthy();
+  const alertsTable = screen.getByRole('table', { name: 'Work orders awaiting review records' });
   expect(screen.getByText('Atelicove Manufacturing')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Work Order #42' }));
-  expect(mockNavigate).toHaveBeenCalledWith('/admin/workorders/42');
+  fireEvent.click(within(alertsTable).getByRole('button', { name: 'Work Order #42' }));
+  const summary = within(screen.getByRole('dialog'));
+  expect(summary.getByRole('heading', { name: 'Work Order #42' })).toBeTruthy();
+  expect(summary.getByText(reviewOrder.comment)).toBeTruthy();
+  expect(mockNavigate).not.toHaveBeenCalled();
+
+  fireEvent.click(summary.getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('table', { name: 'Work orders awaiting review records' })).toBe(alertsTable);
+});
+
+test.each(['Close', 'backdrop'])('opens the project summary from Alerts and handles %s', async method => {
+  const project = {
+    projectID: 2,
+    projectName: 'Office Renovation',
+    projectStatus: 'IN_REVIEW',
+    description: 'Renovate the office',
+  };
+  const alert = {
+    id: 'project-review',
+    label: 'Projects awaiting review',
+    severity: 'warning',
+    records: [project],
+    count: 1,
+  };
+  apiFetch.mockResolvedValue(project);
+  renderGlobalControls({ query: '', setQuery: jest.fn(), searchResults: [], alertEntries: [alert], workQueue: [alert] });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Projects awaiting review/i }));
+  const alertsTable = screen.getByRole('table', { name: 'Projects awaiting review records' });
+  fireEvent.click(within(alertsTable).getByRole('button', { name: project.projectName }));
+
+  const summary = await screen.findByRole('dialog', { name: project.projectName });
+  expect(within(summary).getByText(project.description)).toBeTruthy();
+  expect(within(summary).getByRole('button', { name: 'Edit' })).toBeTruthy();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  if (method === 'backdrop') {
+    // eslint-disable-next-line testing-library/no-node-access -- MUI handles backdrop clicks on the dialog container.
+    const backdropTarget = summary.parentElement;
+    fireEvent.mouseDown(backdropTarget);
+    fireEvent.click(backdropTarget);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Alerts (1)' })).toBeTruthy();
+  } else {
+    fireEvent.click(within(summary).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('table', { name: 'Projects awaiting review records' })).toBe(alertsTable);
+  }
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test('clears only the selected detail row and keeps it cleared after signing in again', () => {
+  const review = {
+    id: 'work-order-review',
+    label: 'Work orders awaiting review',
+    severity: 'warning',
+    records: [{ workOrderID: 42 }, { workOrderID: 44 }],
+    count: 2,
+  };
+  const unassigned = {
+    id: 'unassigned-work',
+    label: 'Unassigned work orders',
+    severity: 'error',
+    records: [{ workOrderID: 43 }],
+    count: 1,
+  };
+  const dashboard = {
+    query: '',
+    setQuery: jest.fn(),
+    searchResults: [],
+    alertEntries: [review, unassigned],
+    workQueue: [review, unassigned],
+  };
+
+  const session = renderGlobalControls(dashboard);
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts (3)' }));
+  expect(screen.queryByRole('button', { name: /^Clear/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Work orders awaiting review/i }));
+  const details = within(screen.getByRole('dialog'));
+  fireEvent.click(details.getByRole('button', { name: 'Clear Work Order #42' }));
+  expect(details.queryByRole('button', { name: 'Work Order #42' })).toBeNull();
+  expect(details.getByRole('button', { name: 'Work Order #44' })).toBeTruthy();
+  expect(details.getByText('1 record needs attention')).toBeTruthy();
+  session.unmount();
+  clearStoredAuth();
+
+  const newReview = { ...review, records: [...review.records, { workOrderID: 45 }], count: 3 };
+  const updatedAlerts = [newReview, unassigned];
+  const updatedSession = renderGlobalControls({ ...dashboard, alertEntries: updatedAlerts, workQueue: updatedAlerts });
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts (3)' }));
+  expect(screen.getByText(unassigned.label)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Work orders awaiting review/i }));
+  const updatedDetails = within(screen.getByRole('dialog'));
+  expect(updatedDetails.getByRole('button', { name: 'Work Order #44' })).toBeTruthy();
+  expect(updatedDetails.getByRole('button', { name: 'Work Order #45' })).toBeTruthy();
+  expect(updatedDetails.queryByRole('button', { name: 'Work Order #42' })).toBeNull();
+  updatedSession.unmount();
+
+  mockWorkerID = 8;
+  renderGlobalControls(dashboard);
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts (3)' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Work orders awaiting review/i }));
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Work Order #42' })).toBeTruthy();
 });
 
 test('shows assigned projects and work orders and opens the project summary', async () => {

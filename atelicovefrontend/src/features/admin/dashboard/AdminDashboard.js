@@ -52,7 +52,9 @@ import {
   isDeadlineToday,
 } from './dashboardUtils';
 import { DashboardPanel, DashboardSectionHeading } from './components/DashboardPanel';
+import useClearedAlerts from './useClearedAlerts';
 import ProjectInfoDialog from '../../projects/components/ProjectInfoDialog';
+import WorkOrderSummaryDialog from '../../workOrders/components/WorkOrderSummaryDialog';
 
 const dashboardContentGridSx = {
   display: 'grid',
@@ -272,18 +274,27 @@ const workerName = worker => (
   || `Worker #${worker.workerID}`
 );
 
-function AlertDetailRows({ alert, onNavigate }) {
+function AlertClearCell({ label, onClick }) {
+  return (
+    <TableCell align="right">
+      <Button size="small" aria-label={`Clear ${label}`} onClick={onClick}>Clear</Button>
+    </TableCell>
+  );
+}
+
+function AlertDetailRows({ alert, onSelectRecord, onClear }) {
   if (alert.id === 'overdue-deadlines') {
     return alert.records.map(deadline => (
       <TableRow key={`${deadline.projectID}-${deadline.actionItemID}`} hover>
-        <TableCell sx={{ minWidth: 180 }}>
-          <Button sx={detailLinkSx} onClick={() => onNavigate(`/admin/projects/${deadline.projectID}`)}>
+        <TableCell>
+          <Button sx={detailLinkSx} aria-haspopup="dialog" onClick={() => onSelectRecord({ projectID: deadline.projectID })}>
             {deadline.projectName}
           </Button>
         </TableCell>
-        <TableCell sx={{ minWidth: 220 }}>{deadline.itemText}</TableCell>
-        <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDueDate(deadline.dueDate)}</TableCell>
+        <TableCell>{deadline.itemText}</TableCell>
+        <TableCell>{formatDueDate(deadline.dueDate)}</TableCell>
         <TableCell><Chip size="small" color="error" label="Overdue" /></TableCell>
+        <AlertClearCell label={deadline.itemText} onClick={() => onClear(deadline)} />
       </TableRow>
     ));
   }
@@ -291,16 +302,17 @@ function AlertDetailRows({ alert, onNavigate }) {
   if (alert.id === 'work-order-review') {
     return alert.records.map(order => (
       <TableRow key={order.workOrderID} hover>
-        <TableCell sx={{ minWidth: 180 }}>
-          <Button sx={detailLinkSx} onClick={() => onNavigate(`/admin/workorders/${order.workOrderID}`)}>
+        <TableCell>
+          <Button sx={detailLinkSx} aria-haspopup="dialog" onClick={() => onSelectRecord({ workOrder: order })}>
             {workOrderName(order)}
           </Button>
         </TableCell>
-        <TableCell sx={{ minWidth: 180 }}>{relatedWork(order)}</TableCell>
-        <TableCell sx={{ minWidth: 180 }}>
+        <TableCell>{relatedWork(order)}</TableCell>
+        <TableCell>
           {getWorkOrderWorkers(order).map(workerName).join(', ') || 'Unassigned'}
         </TableCell>
         <TableCell><Chip size="small" label="IN REVIEW" sx={assignmentStatusSx.IN_REVIEW} /></TableCell>
+        <AlertClearCell label={workOrderName(order)} onClick={() => onClear(order)} />
       </TableRow>
     ));
   }
@@ -308,14 +320,15 @@ function AlertDetailRows({ alert, onNavigate }) {
   if (alert.id === 'project-review') {
     return alert.records.map(project => (
       <TableRow key={project.projectID} hover>
-        <TableCell sx={{ minWidth: 180 }}>
-          <Button sx={detailLinkSx} onClick={() => onNavigate(`/admin/projects/${project.projectID}`)}>
+        <TableCell>
+          <Button sx={detailLinkSx} aria-haspopup="dialog" onClick={() => onSelectRecord({ projectID: project.projectID })}>
             {project.projectName || `Project #${project.projectID}`}
           </Button>
         </TableCell>
-        <TableCell><HealthProgress health={getProjectHealth(project)} label="Project health" /></TableCell>
-        <TableCell><BudgetHealth health={getBudgetHealth(project)} /></TableCell>
+        <TableCell><HealthProgress health={getProjectHealth(project)} label="Project health" compact /></TableCell>
+        <TableCell><BudgetHealth health={getBudgetHealth(project)} compact /></TableCell>
         <TableCell><ProjectStatus status={project.projectStatus} /></TableCell>
+        <AlertClearCell label={project.projectName || `Project #${project.projectID}`} onClick={() => onClear(project)} />
       </TableRow>
     ));
   }
@@ -323,32 +336,37 @@ function AlertDetailRows({ alert, onNavigate }) {
   if (alert.id === 'projects-without-work') {
     return alert.records.map(project => (
       <TableRow key={project.projectID} hover>
-        <TableCell sx={{ minWidth: 180 }}>
-          <Button sx={detailLinkSx} onClick={() => onNavigate(`/admin/projects/${project.projectID}`)}>
+        <TableCell>
+          <Button sx={detailLinkSx} aria-haspopup="dialog" onClick={() => onSelectRecord({ projectID: project.projectID })}>
             {project.projectName || `Project #${project.projectID}`}
           </Button>
         </TableCell>
-        <TableCell><HealthProgress health={getProjectHealth(project)} label="Project health" /></TableCell>
+        <TableCell><HealthProgress health={getProjectHealth(project)} label="Project health" compact /></TableCell>
         <TableCell><ProjectStatus status={project.projectStatus} /></TableCell>
+        <AlertClearCell label={project.projectName || `Project #${project.projectID}`} onClick={() => onClear(project)} />
       </TableRow>
     ));
   }
 
   return alert.records.map(order => (
     <TableRow key={order.workOrderID} hover>
-      <TableCell sx={{ minWidth: 180 }}>
-        <Button sx={detailLinkSx} onClick={() => onNavigate(`/admin/workorders/${order.workOrderID}`)}>
+      <TableCell>
+        <Button sx={detailLinkSx} aria-haspopup="dialog" onClick={() => onSelectRecord({ workOrder: order })}>
           {workOrderName(order)}
         </Button>
       </TableCell>
-      <TableCell sx={{ minWidth: 180 }}>{relatedWork(order)}</TableCell>
+      <TableCell>{relatedWork(order)}</TableCell>
       <TableCell><Chip size="small" label={(order.status || 'OPEN').replaceAll('_', ' ')} sx={assignmentStatusSx[order.status]} /></TableCell>
       <TableCell><Chip size="small" variant="outlined" label="Unassigned" /></TableCell>
+      <AlertClearCell label={workOrderName(order)} onClick={() => onClear(order)} />
     </TableRow>
   ));
 }
 
-function AlertDetailDialog({ alert, onClose, onNavigate }) {
+function AlertDetailDialog({ alert, onClose, onSelectRecord, onClear }) {
+  const [clearError, setClearError] = useState(false);
+  useEffect(() => setClearError(false), [alert?.id]);
+
   const headings = {
     'overdue-deadlines': ['Project', 'Action item / deadline', 'Due date', 'Status'],
     'work-order-review': ['Work Order', 'Project or Company', 'Assigned workers', 'Status'],
@@ -361,9 +379,19 @@ function AlertDetailDialog({ alert, onClose, onNavigate }) {
     <Dialog
       open={Boolean(alert)}
       onClose={onClose}
-      maxWidth="lg"
+      maxWidth={false}
       fullWidth
-      PaperProps={{ sx: { borderRadius: 3, overflow: 'hidden' } }}
+      scroll="paper"
+      slotProps={{
+        paper: {
+          sx: {
+            borderRadius: 3,
+            overflow: 'hidden',
+            maxWidth: 'min(720px, calc(100% - 64px))',
+            maxHeight: 'min(max(50dvh, 240px), calc(100% - 64px))',
+          },
+        },
+      }}
     >
       {alert && (
         <>
@@ -380,17 +408,30 @@ function AlertDetailDialog({ alert, onClose, onNavigate }) {
               sx={{ position: 'absolute', right: 16, top: 16 }}
             />
           </DialogTitle>
-          <DialogContent dividers sx={{ p: 0, maxHeight: 'min(65vh, 620px)', overflowY: 'auto' }}>
+          <DialogContent dividers sx={{ p: 0 }}>
+            {clearError && (
+              <AppAlert severity="error" sx={{ m: 2 }}>Could not save the cleared alert in this browser.</AppAlert>
+            )}
             {alert.records.length ? (
               <TableContainer>
-                <Table stickyHeader size="small" aria-label={`${alert.label} records`}>
+                <Table
+                  stickyHeader
+                  size="small"
+                  aria-label={`${alert.label} records`}
+                  sx={{ '& .MuiTableCell-root': { px: 1, overflowWrap: 'anywhere' } }}
+                >
                   <TableHead>
                     <TableRow>
                       {headings[alert.id].map(heading => <TableCell key={heading}>{heading}</TableCell>)}
+                      <TableCell align="right">Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    <AlertDetailRows alert={alert} onNavigate={onNavigate} />
+                    <AlertDetailRows
+                      alert={alert}
+                      onSelectRecord={onSelectRecord}
+                      onClear={record => setClearError(!onClear(alert.id, record))}
+                    />
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -416,19 +457,24 @@ function AlertDetailDialog({ alert, onClose, onNavigate }) {
 
 export function AdminGlobalControls({ dashboard, sx }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { getVisibleAlert, clearRecord } = useClearedAlerts(user?.workerID);
   const [selectedAlertID, setSelectedAlertID] = useState(null);
+  const [selectedAlertRecord, setSelectedAlertRecord] = useState(null);
   const {
     query,
     setQuery,
     searchResults,
     searchReady,
     alertEntries = [],
-    workQueue,
+    workQueue = [],
   } = dashboard;
-  const selectedAlert = alertEntries.find(alert => alert.id === selectedAlertID) || null;
-  const navigateFromAlert = path => {
-    setSelectedAlertID(null);
-    navigate(path);
+  const alert = alertEntries.find(entry => entry.id === selectedAlertID);
+  const selectedAlert = alert ? getVisibleAlert(alert) : null;
+  const visibleAlerts = workQueue.map(getVisibleAlert).filter(entry => entry.count > 0);
+  const closeRecord = (_event, reason) => {
+    setSelectedAlertRecord(null);
+    if (reason === 'backdropClick') setSelectedAlertID(null);
   };
 
   return (
@@ -448,13 +494,20 @@ export function AdminGlobalControls({ dashboard, sx }) {
           searchReady={searchReady}
           onNavigate={navigate}
         />
-        <DashboardAlerts items={workQueue} onSelect={setSelectedAlertID} />
+        <DashboardAlerts items={visibleAlerts} onSelect={setSelectedAlertID} />
       </Stack>
       <AlertDetailDialog
         alert={selectedAlert}
         onClose={() => setSelectedAlertID(null)}
-        onNavigate={navigateFromAlert}
+        onSelectRecord={setSelectedAlertRecord}
+        onClear={clearRecord}
       />
+      {selectedAlertRecord?.projectID != null && (
+        <ProjectInfoDialog projectID={selectedAlertRecord.projectID} onClose={closeRecord} />
+      )}
+      {selectedAlertRecord?.workOrder && (
+        <WorkOrderSummaryDialog workOrder={selectedAlertRecord.workOrder} mode="summary" onClose={closeRecord} />
+      )}
     </>
   );
 }
@@ -539,12 +592,12 @@ const healthProgressSx = percent => theme => ({
   },
 });
 
-function HealthProgress({ health, label }) {
+function HealthProgress({ health, label, compact = false }) {
   if (!health.configured) {
     return <Typography variant="body2" color="text.secondary">{health.label}</Typography>;
   }
   return (
-    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 145 }}>
+    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: compact ? 104 : 145 }}>
       <Typography variant="body2" sx={{ minWidth: 38 }}>{health.percent}%</Typography>
       <LinearProgress
         variant="determinate"
@@ -556,9 +609,9 @@ function HealthProgress({ health, label }) {
   );
 }
 
-function BudgetHealth({ health }) {
+function BudgetHealth({ health, compact = false }) {
   if (!health.configured) return <Chip size="small" variant="outlined" label={health.label} />;
-  return <HealthProgress health={health} label="Budget used" />;
+  return <HealthProgress health={health} label="Budget used" compact={compact} />;
 }
 
 const projectStatusSx = {
