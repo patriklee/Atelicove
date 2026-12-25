@@ -26,7 +26,15 @@ export default function ProjectInfoDialog({ projectID, onClose }) {
   ] : [];
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="project-info-title">
+    <Dialog
+      open
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      scroll="paper"
+      aria-labelledby="project-info-title"
+      slotProps={{ paper: { sx: { maxHeight: 'min(max(50dvh, 240px), calc(100% - 64px))' } } }}
+    >
       <DialogTitle id="project-info-title">{project?.projectName || `Project #${projectID}`}</DialogTitle>
       <DialogContent>
         {loading ? <CircularProgress /> : message ? <AppAlert severity={message.severity}>{message.text}</AppAlert>

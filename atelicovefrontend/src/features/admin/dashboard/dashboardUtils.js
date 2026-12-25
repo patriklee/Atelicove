@@ -56,26 +56,6 @@ export function isDeadlineToday(deadline, now = new Date()) {
   return dateKey(deadline?.dueDate ?? deadline) === dateKey(now);
 }
 
-export function getUpcomingDeadlines(deadlines = [], now = new Date()) {
-  const today = normalizeDate(now);
-  if (!today) return [];
-  const through = new Date(today.getFullYear(), today.getMonth() + 3, 0);
-  const seen = new Set();
-
-  return deadlines
-    .filter(deadline => {
-      const dueDate = normalizeDate(deadline.dueDate);
-      return !deadline.completed && dueDate && dueDate >= today && dueDate <= through;
-    })
-    .sort((a, b) => normalizeDate(a.dueDate) - normalizeDate(b.dueDate))
-    .filter(deadline => {
-      const key = `${deadline.projectID}-${deadline.actionItemID ?? dateKey(deadline.dueDate)}-${deadline.itemText}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-}
-
 export function groupDeadlinesByDate(deadlines = []) {
   return deadlines.reduce((groups, deadline) => {
     const key = dateKey(deadline.dueDate);

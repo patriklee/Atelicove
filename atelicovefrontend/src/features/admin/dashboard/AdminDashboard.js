@@ -603,8 +603,7 @@ function ProjectStatus({ status = 'OPEN' }) {
   );
 }
 
-function ProjectOverviewTable({ projects }) {
-  const [selectedProjectID, setSelectedProjectID] = useState(null);
+function ProjectOverviewTable({ projects, onSelectProject }) {
   return (
     <DashboardPanel sx={{
       p: { xs: 2, md: 2.5 },
@@ -632,7 +631,7 @@ function ProjectOverviewTable({ projects }) {
               <TableRow key={project.projectID} hover>
                 <TableCell sx={{ minWidth: 180 }}>
                   <TableNavigationButton
-                    onClick={() => setSelectedProjectID(project.projectID)}
+                    onClick={() => onSelectProject(project.projectID)}
                     sx={{
                       p: 0,
                       minWidth: 0,
@@ -660,9 +659,6 @@ function ProjectOverviewTable({ projects }) {
           </TableBody>
         </Table>
       </TableContainer>
-      {selectedProjectID !== null && (
-        <ProjectInfoDialog projectID={selectedProjectID} onClose={() => setSelectedProjectID(null)} />
-      )}
     </DashboardPanel>
   );
 }
@@ -721,7 +717,7 @@ function getMyProjects(projects, workerID) {
   });
 }
 
-function MyAssignmentsCard({ workOrders, myProjects, onNavigate }) {
+function MyAssignmentsCard({ workOrders, myProjects, onNavigate, onSelectProject }) {
   const hasAssignments = myProjects.length > 0 || workOrders.length > 0;
 
   return (
@@ -754,7 +750,7 @@ function MyAssignmentsCard({ workOrders, myProjects, onNavigate }) {
                 <TableRow key={`project-${project.projectID}`} hover>
                   <TableCell sx={{ maxWidth: 150 }}>
                       <TableNavigationButton
-                        onClick={() => onNavigate(`/admin/projects/${project.projectID}`)}
+                        onClick={() => onSelectProject(project.projectID)}
                         sx={{ p: 0, minWidth: 0, fontWeight: 600, textTransform: 'none' }}
                       >
                         <Typography component="span" variant="body2" noWrap>
@@ -812,7 +808,7 @@ function MyAssignmentsCard({ workOrders, myProjects, onNavigate }) {
   );
 }
 
-function DeadlineDialog({ open, projects, saving, deleting, initialSelection, onClose, onSave, onDelete }) {
+function DeadlineDialog({ open, projects, saving, deleting, message, initialSelection, onClose, onSave, onDelete, onClearDate }) {
   const [project, setProject] = useState(null);
   const [actionItem, setActionItem] = useState(null);
   const [itemText, setItemText] = useState('');
@@ -820,6 +816,9 @@ function DeadlineDialog({ open, projects, saving, deleting, initialSelection, on
   const [deadlineToDelete, setDeadlineToDelete] = useState(null);
   const availableItems = useMemo(() => (project?.actionItems || []).filter(item => !item.completed), [project]);
   const selectedDayDeadlines = initialSelection?.deadlines || [];
+  const tableDeadline = initialSelection?.fromDeadlinesTable ? initialSelection.deadline : null;
+  const canClearDate = tableDeadline && project?.projectID === tableDeadline.projectID
+    && actionItem?.actionItemID === tableDeadline.actionItemID;
 
   const selectDeadline = deadline => {
     const selectedProject = projects.find(item => item.projectID === deadline.projectID) || null;
@@ -873,6 +872,7 @@ function DeadlineDialog({ open, projects, saving, deleting, initialSelection, on
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{actionItem ? 'Edit project deadline' : 'Create project deadline'}</DialogTitle>
       <DialogContent>
+        {message?.severity === 'error' && <AppAlert severity="error" sx={{ mb: 2 }}>{message.text}</AppAlert>}
         <AppAlert severity="info" sx={{ mb: 2 }}>
           Community Edition deadlines are stored on project action items.
         </AppAlert>
@@ -945,7 +945,6 @@ function DeadlineDialog({ open, projects, saving, deleting, initialSelection, on
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button
-          variant="contained"
           disabled={saving || !project || !itemText.trim() || !dueDate}
           onClick={async () => {
             const saved = await onSave({ projectID: project.projectID, actionItem, itemText, dueDate });
@@ -954,26 +953,37 @@ function DeadlineDialog({ open, projects, saving, deleting, initialSelection, on
         >
           {saving ? 'Saving…' : actionItem ? 'Update deadline' : 'Create deadline'}
         </Button>
+        {canClearDate && (
+          <Button color="error" disabled={saving || deleting} onClick={() => setDeadlineToDelete(tableDeadline)}>
+            Delete
+          </Button>
+        )}
       </DialogActions>
-      <ConfirmationDialog
-        open={Boolean(deadlineToDelete)}
-        title="Delete deadline"
-        confirmLabel="Delete"
-        confirmColor="error"
-        loading={deleting}
-        onCancel={() => setDeadlineToDelete(null)}
-        onConfirm={async () => {
-          const deleted = await onDelete({
-            projectID: deadlineToDelete.projectID,
-            actionItemID: deadlineToDelete.actionItemID,
-          });
-          if (deleted) onClose();
-        }}
-      >
-        <Typography>
-          Delete “{deadlineToDelete?.itemText}”? This action cannot be undone.
-        </Typography>
-      </ConfirmationDialog>
+      {deadlineToDelete && (
+        <ConfirmationDialog
+          open
+          title={tableDeadline ? 'Delete deadline date?' : 'Delete deadline'}
+          confirmLabel="Delete"
+          confirmColor="error"
+          loading={deleting}
+          onCancel={() => {
+            if (!deleting) setDeadlineToDelete(null);
+          }}
+          onConfirm={async () => {
+            const deleted = tableDeadline
+              ? await onClearDate([deadlineToDelete])
+              : await onDelete({ projectID: deadlineToDelete.projectID, actionItemID: deadlineToDelete.actionItemID });
+            if (tableDeadline) setDeadlineToDelete(null);
+            if (deleted) onClose();
+          }}
+        >
+          <Typography>
+            {tableDeadline
+              ? `Clear the due date for “${deadlineToDelete.itemText}”? The project action item will be kept.`
+              : `Delete “${deadlineToDelete.itemText}”? This action cannot be undone.`}
+          </Typography>
+        </ConfirmationDialog>
+      )}
     </Dialog>
   );
 }
@@ -1006,11 +1016,11 @@ function DeadlineCalendar({ deadlines, onSelectDate }) {
         title="My Calendar"
         subtitle="Select a date to view or add deadlines"
       />
-      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 0.5 }}>
-        <Typography variant="h6">
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+        <Typography variant="h6" sx={{ flex: '0 0 9em' }}>
           {selectedMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" alignItems="center" spacing={1} useFlexGap>
           <AppIconButton
             icon={icons.previous}
             label="Previous month"
@@ -1131,23 +1141,37 @@ function DeadlineCalendar({ deadlines, onSelectDate }) {
   );
 }
 
-function UpcomingDeadlinesTable({ deadlines, onSelectDeadline }) {
+function DeadlineStatus({ dueDate, today }) {
+  const dueDay = dateKey(dueDate);
+  const status = dueDay === today ? { label: 'Today', color: 'success' }
+    : dueDay < today ? { label: 'Past', color: 'error' }
+      : { label: 'Upcomming', color: 'warning' };
+
+  return (
+    <Chip
+      size="small"
+      label={status.label}
+      color={status.color}
+      sx={{ bgcolor: `${status.color}.light`, color: `${status.color}.dark`, alignSelf: 'center', ml: 1 }}
+    />
+  );
+}
+
+function DeadlinesTable({ deadlines, onSelectDeadline }) {
+  const today = dateKey(new Date());
+
   return (
     <DashboardPanel sx={{ p: 1.5, height: '100%', minWidth: 0 }}>
-      <DashboardSectionHeading
-        icon={icons.calendar}
-        title="Upcoming Deadlines"
-        subtitle="Remainder of this month and the next two"
-      />
+      <DashboardSectionHeading icon={icons.calendar} title="Deadlines" />
       {deadlines.length ? (
-        <List disablePadding aria-label="Upcoming deadlines" sx={{ maxHeight: 300, overflowY: 'auto' }}>
+        <List disablePadding aria-label="Deadlines" sx={{ maxHeight: 300, overflowY: 'auto' }}>
           {deadlines.map((deadline, index) => (
             <React.Fragment key={`${deadline.projectID}-${deadline.actionItemID}`}>
               {index > 0 && <Divider />}
               <ListItem disablePadding>
                 <ListItemButton
                   onClick={() => onSelectDeadline(deadline)}
-                  sx={{ px: 0.5, py: 1.15, borderRadius: 1.5, alignItems: 'flex-start' }}
+                  sx={{ pl: 0.5, pr: 2, py: 1.15, borderRadius: 1.5, alignItems: 'flex-start' }}
                 >
                   <Box sx={{ minWidth: 52, mr: 1.25, textAlign: 'center' }}>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textTransform: 'uppercase' }}>
@@ -1155,6 +1179,9 @@ function UpcomingDeadlinesTable({ deadlines, onSelectDeadline }) {
                     </Typography>
                     <Typography variant="h6" sx={{ lineHeight: 1.05 }}>
                       {deadline.dueDate.getDate()}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {deadline.dueDate.getFullYear()}
                     </Typography>
                   </Box>
                   <ListItemText
@@ -1164,6 +1191,7 @@ function UpcomingDeadlinesTable({ deadlines, onSelectDeadline }) {
                     secondaryTypographyProps={{ noWrap: true }}
                     sx={{ minWidth: 0, my: 0 }}
                   />
+                  <DeadlineStatus dueDate={deadline.dueDate} today={today} />
                 </ListItemButton>
               </ListItem>
             </React.Fragment>
@@ -1175,9 +1203,7 @@ function UpcomingDeadlinesTable({ deadlines, onSelectDeadline }) {
             <Box sx={{ color: 'text.disabled', display: 'flex', justifyContent: 'center', mb: 1 }}>
               <AppIcon icon={icons.calendar} size={ICON_SIZES.large} />
             </Box>
-            <Typography color="text.secondary">
-              No upcoming deadlines for this month or the next two.
-            </Typography>
+            <Typography color="text.secondary">No scheduled deadlines.</Typography>
           </Box>
         </Box>
       )}
@@ -1188,18 +1214,19 @@ function UpcomingDeadlinesTable({ deadlines, onSelectDeadline }) {
 export default function AdminDashboard({ dashboard, headerActions }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [selectedProjectID, setSelectedProjectID] = useState(null);
   const [deadlineSelection, setDeadlineSelection] = useState(null);
   const {
     data,
     loading,
     error,
     deadlines,
-    upcomingDeadlines,
     savingDeadline,
     deletingDeadline,
     deadlineMessage,
     saveDeadline,
     deleteDeadline,
+    clearDeadlineDates,
     reload,
   } = dashboard;
   const myWorkOrders = useMemo(
@@ -1238,7 +1265,7 @@ export default function AdminDashboard({ dashboard, headerActions }) {
         <>
           <OperationsOverview data={data} onNavigate={navigate} />
           <Box sx={{ ...dashboardContentGridSx, alignItems: 'stretch' }}>
-            <ProjectOverviewTable projects={data.projects} />
+            <ProjectOverviewTable projects={data.projects} onSelectProject={setSelectedProjectID} />
             <Box sx={{ height: { lg: '100%' }, minHeight: 0 }}>
               <Stack
                 spacing={3}
@@ -1253,6 +1280,7 @@ export default function AdminDashboard({ dashboard, headerActions }) {
                   workOrders={myWorkOrders}
                   myProjects={myProjects}
                   onNavigate={navigate}
+                  onSelectProject={setSelectedProjectID}
                 />
               </Stack>
             </Box>
@@ -1262,24 +1290,29 @@ export default function AdminDashboard({ dashboard, headerActions }) {
               deadlines={deadlines}
               onSelectDate={(date, dayDeadlines) => setDeadlineSelection({ date, deadlines: dayDeadlines })}
             />
-            <UpcomingDeadlinesTable
-              deadlines={upcomingDeadlines}
-              onSelectDeadline={deadline => setDeadlineSelection({ deadline })}
+            <DeadlinesTable
+              deadlines={deadlines}
+              onSelectDeadline={deadline => setDeadlineSelection({ deadline, fromDeadlinesTable: true })}
             />
           </Box>
         </>
       )}
       </PageSections>
 
+      {selectedProjectID !== null && (
+        <ProjectInfoDialog projectID={selectedProjectID} onClose={() => setSelectedProjectID(null)} />
+      )}
       <DeadlineDialog
         open={Boolean(deadlineSelection)}
         projects={data.projects}
         saving={savingDeadline}
         deleting={deletingDeadline}
+        message={deadlineMessage}
         initialSelection={deadlineSelection}
         onClose={() => setDeadlineSelection(null)}
         onSave={saveDeadline}
         onDelete={deleteDeadline}
+        onClearDate={clearDeadlineDates}
       />
     </PageContainer>
   );

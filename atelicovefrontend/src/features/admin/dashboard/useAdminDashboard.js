@@ -3,7 +3,6 @@ import { dashboardService } from './dashboardService';
 import {
   getDashboardAlertEntries,
   getDashboardDeadlines,
-  getUpcomingDeadlines,
   groupSearchResults,
 } from './dashboardUtils';
 
@@ -85,6 +84,55 @@ export default function useAdminDashboard() {
     }
   };
 
+  const clearDeadlineDates = async entries => {
+    setDeletingDeadline(true);
+    setDeadlineMessage(null);
+    const cleared = new Set();
+    let failure;
+
+    try {
+      for (const { projectID, actionItemID, itemText, assignedWorker, assignedTeam } of entries) {
+        try {
+          await dashboardService.updateDeadline(projectID, actionItemID, {
+            itemText,
+            dueDate: null,
+            assignedWorker: assignedWorker || null,
+            assignedTeam: assignedTeam || null,
+          });
+          cleared.add(`${projectID}-${actionItemID}`);
+        } catch (requestError) {
+          failure = requestError;
+        }
+      }
+
+      if (cleared.size > 0) {
+        setData(current => ({
+          ...current,
+          projects: current.projects.map(project => ({
+            ...project,
+            actionItems: project.actionItems?.map(item => (
+              cleared.has(`${project.projectID}-${item.actionItemID}`) ? { ...item, dueDate: null } : item
+            )),
+          })),
+        }));
+      }
+
+      const failedCount = entries.length - cleared.size;
+      if (failedCount > 0) {
+        const detail = failure?.message || 'Try again.';
+        setDeadlineMessage({
+          severity: 'error',
+          text: `${cleared.size} of ${entries.length} dates deleted. ${detail}`,
+        });
+      } else {
+        setDeadlineMessage({ severity: 'success', text: entries.length === 1 ? 'Date deleted.' : 'Dates deleted.' });
+      }
+      return failedCount === 0;
+    } finally {
+      setDeletingDeadline(false);
+    }
+  };
+
   return {
     data,
     loading,
@@ -96,12 +144,12 @@ export default function useAdminDashboard() {
     alertEntries,
     workQueue: alertEntries.filter(entry => entry.count > 0),
     deadlines,
-    upcomingDeadlines: useMemo(() => getUpcomingDeadlines(deadlines), [deadlines]),
     savingDeadline,
     deletingDeadline,
     deadlineMessage,
     saveDeadline,
     deleteDeadline,
+    clearDeadlineDates,
     reload: load,
   };
 }

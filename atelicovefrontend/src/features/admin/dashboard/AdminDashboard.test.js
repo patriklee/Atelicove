@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../../theme';
 import AdminDashboard, { AdminGlobalControls } from './AdminDashboard';
+import { getDashboardDeadlines } from './dashboardUtils';
 import useAdminDashboard from './useAdminDashboard';
 import { apiFetch } from '../../../shared/api';
 
@@ -42,7 +43,6 @@ test('keeps an empty dashboard useful and stable', () => {
     searchReady: false,
     workQueue: [],
     deadlines: [],
-    upcomingDeadlines: [],
     savingDeadline: false,
     deadlineMessage: null,
     saveDeadline: jest.fn(),
@@ -53,10 +53,11 @@ test('keeps an empty dashboard useful and stable', () => {
 
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
   expect(screen.getByText('No active projects yet. Create a project to begin tracking operations.')).toBeTruthy();
-  expect(screen.getByText('No upcoming deadlines for this month or the next two.')).toBeTruthy();
+  expect(screen.getByText('No scheduled deadlines.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Previous month' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Next month' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'My Calendar' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'My Calendar' })).toBeNull();
   expect(screen.getByText('No assignments')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
   expect(mockNavigate).toHaveBeenCalledWith('/admin/projects/new');
@@ -69,7 +70,6 @@ test.each(['Edit', 'Close', 'Escape', 'backdrop'])('opens project information fr
     data: { projects: [project], workOrders: [], companies: [], workers: [] },
     loading: false,
     deadlines: [],
-    upcomingDeadlines: [],
   });
   renderDashboard();
   const table = screen.getByRole('table', { name: 'Project health overview' });
@@ -124,7 +124,6 @@ test('opens alert records in a dialog before navigating to a detail page', () =>
     alertEntries: [reviewAlert],
     workQueue: [reviewAlert],
     deadlines: [],
-    upcomingDeadlines: [],
     savingDeadline: false,
     deletingDeadline: false,
     deadlineMessage: null,
@@ -144,15 +143,18 @@ test('opens alert records in a dialog before navigating to a detail page', () =>
   expect(mockNavigate).toHaveBeenCalledWith('/admin/workorders/42');
 });
 
-test('shows the same assigned projects and work orders as My Assignments', () => {
+test('shows assigned projects and work orders and opens the project summary', async () => {
+  const project = {
+    projectID: 2,
+    projectName: 'Production Upgrade',
+    projectStatus: 'OPEN',
+    description: 'Upgrade production equipment',
+    workOrders: [{ workOrderID: 11, workers: [{ workerID: 7 }] }],
+  };
+  apiFetch.mockResolvedValue(project);
   useAdminDashboard.mockReturnValue({
     data: {
-      projects: [{
-        projectID: 2,
-        projectName: 'Production Upgrade',
-        projectStatus: 'OPEN',
-        workOrders: [{ workOrderID: 11, workers: [{ workerID: 7 }] }],
-      }],
+      projects: [project],
       workOrders: [
         { workOrderID: 11, status: 'IN_PROCESS', workers: [{ workerID: 7 }] },
         { workOrderID: 12, status: 'OPEN', workers: [{ workerID: 8 }] },
@@ -169,7 +171,6 @@ test('shows the same assigned projects and work orders as My Assignments', () =>
     searchReady: false,
     workQueue: [],
     deadlines: [],
-    upcomingDeadlines: [],
     savingDeadline: false,
     deadlineMessage: null,
     saveDeadline: jest.fn(),
@@ -189,8 +190,12 @@ test('shows the same assigned projects and work orders as My Assignments', () =>
   expect(within(assignmentsTable).getByText('Project')).toBeTruthy();
   expect(within(assignmentsTable).getAllByText('Work Order')).toHaveLength(2);
 
-  fireEvent.click(screen.getAllByRole('button', { name: 'Production Upgrade' })[1]);
-  expect(mockNavigate).toHaveBeenCalledWith('/admin/projects/2');
+  fireEvent.click(within(assignmentsTable).getByRole('button', { name: project.projectName }));
+  const dialog = await screen.findByRole('dialog', { name: project.projectName });
+  expect(await within(dialog).findByText(project.description)).toBeTruthy();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
   fireEvent.click(screen.getByRole('button', { name: 'Work Order #11' }));
   expect(mockNavigate).toHaveBeenCalledWith('/admin/my-assignments/11');
@@ -199,7 +204,7 @@ test('shows the same assigned projects and work orders as My Assignments', () =>
   expect(mockNavigate).toHaveBeenCalledWith('/admin/my-assignments');
 });
 
-test('selecting a calendar date opens one create dialog', () => {
+test('changing the calendar month and selecting a date opens one create dialog', () => {
   useAdminDashboard.mockReturnValue({
     data: { projects: [], workOrders: [], companies: [], workers: [] },
     loading: false,
@@ -210,7 +215,6 @@ test('selecting a calendar date opens one create dialog', () => {
     searchReady: false,
     workQueue: [],
     deadlines: [],
-    upcomingDeadlines: [],
     savingDeadline: false,
     deadlineMessage: null,
     saveDeadline: jest.fn(),
@@ -218,10 +222,14 @@ test('selecting a calendar date opens one create dialog', () => {
   });
 
   renderDashboard();
-  fireEvent.click(screen.getAllByRole('button', { name: /Create deadline on/i })[10]);
+  fireEvent.change(screen.getByLabelText('Month and year'), { target: { value: '2030-06' } });
+  expect(screen.getByRole('heading', { name: 'June 2030' })).toBeTruthy();
+  const date = new Date(2030, 5, 15);
+  fireEvent.click(screen.getByRole('button', { name: `create deadline on ${date.toLocaleDateString()}` }));
 
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
   expect(screen.getByRole('heading', { name: 'Create project deadline' })).toBeTruthy();
+  expect(screen.getByLabelText(/Due date/)).toHaveValue('2030-06-15');
 });
 
 test('selecting a day with a deadline offers the existing item in the create/edit dialog', () => {
@@ -261,7 +269,6 @@ test('selecting a day with a deadline offers the existing item in the create/edi
     searchReady: false,
     workQueue: [],
     deadlines: [deadline],
-    upcomingDeadlines: [deadline],
     savingDeadline: false,
     deadlineMessage: null,
     saveDeadline: jest.fn(),
@@ -282,3 +289,86 @@ test('selecting a day with a deadline offers the existing item in the create/edi
   expect(screen.getByRole('heading', { name: 'Edit project deadline' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Create project deadline' })).toBeNull();
 });
+
+test('shows scheduled deadlines with a date status and can delete a date from the editor', async () => {
+  const today = new Date();
+  const past = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
+  const future = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+  const project = {
+    projectID: 12,
+    projectName: 'Office Renovation',
+    projectStatus: 'OPEN',
+    actionItems: [
+      { actionItemID: 8, itemText: 'Older deadline', dueDate: past },
+      { actionItemID: 9, itemText: 'Future deadline', dueDate: future },
+      { actionItemID: 10, itemText: 'Deadline due today', dueDate: today },
+    ],
+  };
+  const deadlines = getDashboardDeadlines([project], today);
+  const clearDeadlineDates = jest.fn().mockResolvedValue(true);
+  useAdminDashboard.mockReturnValue({
+    data: { projects: [project], workOrders: [], companies: [], workers: [] },
+    loading: false,
+    deadlines,
+    clearDeadlineDates,
+  });
+
+  renderDashboard();
+  expect(screen.getByRole('heading', { name: 'Deadlines' })).toBeTruthy();
+  const list = within(screen.getByRole('list', { name: 'Deadlines' }));
+  const rows = list.getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0]).getByText('Past')).toBeTruthy();
+  expect(within(rows[0]).getByText(String(past.getFullYear()))).toBeTruthy();
+  expect(within(rows[1]).getByText('Today')).toBeTruthy();
+  expect(within(rows[2]).getByText('Upcomming')).toBeTruthy();
+
+  fireEvent.click(list.getByRole('button', { name: /Future deadline/ }));
+  expect(screen.getByRole('heading', { name: 'Edit project deadline' })).toBeTruthy();
+  expect(screen.getByLabelText(/Deadline task/)).toHaveValue('Future deadline');
+  const editor = within(screen.getByRole('dialog'));
+  const deleteButton = editor.getByRole('button', { name: 'Delete' });
+  expect(editor.getAllByRole('button').slice(-2)).toEqual([
+    editor.getByRole('button', { name: 'Update deadline' }),
+    deleteButton,
+  ]);
+
+  fireEvent.click(deleteButton);
+  expect(screen.getByRole('heading', { name: 'Delete deadline date?' })).toBeTruthy();
+  expect(clearDeadlineDates).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(clearDeadlineDates).toHaveBeenCalledWith([expect.objectContaining({ projectID: 12, actionItemID: 9 })]);
+}, 15000);
+
+test('retries an unsuccessful deletion from the Deadlines editor and keeps the project task', async () => {
+  const actionItems = [
+    { actionItemID: 9, itemText: 'Confirm inspection', dueDate: '2030-01-15T17:00:00', assignedWorker: { workerID: 7 } },
+  ];
+  const project = { projectID: 12, projectName: 'Office Renovation', projectStatus: 'OPEN', actionItems };
+  const updateItem = jest.fn(async payload => {
+    Object.assign(actionItems[0], payload);
+    return project;
+  }).mockRejectedValueOnce(new Error('Request failed'));
+  apiFetch.mockImplementation(async (path, options) => {
+    if (path === '/projects/12/action-items/9' && options?.method === 'PUT') {
+      return updateItem(JSON.parse(options.body));
+    }
+    return path === '/projects' ? [{ ...project, actionItems: actionItems.map(item => ({ ...item })) }] : [];
+  });
+  useAdminDashboard.mockImplementation(jest.requireActual('./useAdminDashboard').default);
+  renderDashboard();
+
+  const list = within(await screen.findByRole('list', { name: 'Deadlines' }));
+  fireEvent.click(list.getByRole('button', { name: /Confirm inspection/ }));
+  const editor = within(screen.getByRole('dialog'));
+  fireEvent.click(editor.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(await editor.findByText('0 of 1 dates deleted. Request failed')).toBeTruthy();
+  expect(actionItems[0].dueDate).toBe('2030-01-15T17:00:00');
+
+  fireEvent.click(await editor.findByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('No scheduled deadlines.')).toBeTruthy();
+  expect(actionItems[0]).toMatchObject({ itemText: 'Confirm inspection', dueDate: null, assignedWorker: { workerID: 7 } });
+}, 15000);

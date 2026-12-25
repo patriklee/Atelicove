@@ -80,6 +80,30 @@ test('worker project queries only return assigned projects', async () => {
   })).rejects.toMatchObject({ status: 403 });
 });
 
+test('clears an action item due date when the update explicitly supplies null', async () => {
+  await login();
+  const projects = await mockApiFetch('/projects');
+  const project = projects.find(item => item.projectStatus === 'OPEN');
+  const itemText = 'Confirm inspection';
+  const dueDate = '2030-01-15T17:00:00';
+  const created = await mockApiFetch(`/projects/${project.projectID}/action-items`, {
+    method: 'POST',
+    body: JSON.stringify({ itemText, dueDate }),
+  });
+  const actionItem = created.actionItems.find(item => item.itemText === itemText);
+  expect(actionItem.dueDate).toBe(dueDate);
+
+  const updated = await mockApiFetch(`/projects/${project.projectID}/action-items/${actionItem.actionItemID}`, {
+    method: 'PUT',
+    body: JSON.stringify({ itemText, dueDate: null }),
+  });
+  expect(updated.actionItems).toContainEqual(expect.objectContaining({
+    actionItemID: actionItem.actionItemID,
+    itemText,
+    dueDate: null,
+  }));
+});
+
 test('work-order lifecycle uses IN_PROCESS and seals completed records', async () => {
   await login();
   const started = await mockApiFetch('/workorders/1002/start', { method: 'PUT' });

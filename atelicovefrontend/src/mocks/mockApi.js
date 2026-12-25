@@ -1545,7 +1545,7 @@ const handleProjects = (segments, method, options) => {
       const payload = bodyAsJson(options);
       const assignee = actionItemAssignee(payload);
       actionItem.itemText = payload.itemText || actionItem.itemText;
-      actionItem.dueDate = payload.dueDate ?? actionItem.dueDate ?? null;
+      if (payload.dueDate !== undefined) actionItem.dueDate = payload.dueDate;
       actionItem.assignedWorker = assignee.assignedWorker;
       actionItem.assignedTeam = assignee.assignedTeam;
       touch(project);
