@@ -2,6 +2,7 @@ import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogT
 import { useNavigate } from 'react-router-dom';
 import { formatDateTime, formatMoney } from '../../../model';
 import { AppAlert } from '../../../shared/icons';
+import { adminProjectEditPath } from '../../../shared/routing/rolePaths';
 import useProjectsPage from '../hooks/useProjectsPage';
 
 export default function ProjectInfoDialog({ projectID, onClose }) {
@@ -52,7 +53,10 @@ export default function ProjectInfoDialog({ projectID, onClose }) {
           )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => navigate(`/admin/projects/${projectID}/edit`)}>Edit</Button>
+        <Button onClick={event => {
+          onClose(event, 'edit');
+          navigate(adminProjectEditPath(projectID));
+        }}>Edit</Button>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

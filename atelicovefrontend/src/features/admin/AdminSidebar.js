@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { AppIcon, ICON_SIZES, icons } from '../../shared/icons';
+import { adminProjectEditorPath } from '../../shared/routing/rolePaths';
 import communityMark from '../../assets/branding/community/atelicove-mark.svg';
 
 export const ADMIN_SIDEBAR_WIDTH = 256;
@@ -33,6 +34,7 @@ const navigationItems = [
     children: [
       { label: 'Active Projects', icon: icons.projects, path: '/admin/projects/active' },
       { label: 'Project Planner', icon: icons.projectStudio, path: '/admin/projects/new' },
+      { label: 'Project Editor', icon: icons.edit, path: adminProjectEditorPath },
       { label: 'My Assignments', icon: icons.assignments, path: '/admin/my-assignments' },
     ],
   },

@@ -48,6 +48,26 @@ test('loads the project page data from the existing endpoints', async () => {
   expect(result.current.companies).toHaveLength(1);
 });
 
+test('reports a refreshed project after an editor action with no response body', async () => {
+  const project = { projectID: 42, projectName: 'Ready to archive' };
+  let archived = false;
+  apiFetch.mockImplementation(async (path, options) => {
+    if (path !== '/projects/42') return [];
+    if (options?.method === 'DELETE') {
+      archived = true;
+      return undefined;
+    }
+    return { ...project, archived };
+  });
+  const onProjectUpdated = jest.fn();
+  const { result } = renderHook(() => useProjectsPage({
+    canManage: true, mode: 'edit', routeProjectID: '42', onProjectUpdated,
+  }));
+  await waitFor(() => expect(result.current.selectedProject?.projectID).toBe(42));
+  await act(async () => result.current.runProjectAction('/projects/42', { method: 'DELETE' }, 'Project archived.'));
+  expect(onProjectUpdated).toHaveBeenCalledWith({ ...project, archived: true });
+});
+
 test('preserves the project create payload', async () => {
   apiFetch.mockImplementation(path => Promise.resolve({
     '/projects': [],

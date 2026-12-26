@@ -9,6 +9,7 @@ import { useAuth } from '../../Components/AuthContext';
 import { PageContainer, PageContent, PageHeaderActionsProvider } from '../../shared/components/layout';
 import { BackNavigation } from '../../shared/components/navigation';
 import { AppIconButton, icons } from '../../shared/icons';
+import { adminProjectEditorPath, projectPathFor } from '../../shared/routing/rolePaths';
 import AdminDashboard, { AdminGlobalControls } from './dashboard/AdminDashboard';
 import useAdminDashboard from './dashboard/useAdminDashboard';
 import AdminSidebar from './AdminSidebar';
@@ -39,9 +40,11 @@ const AdminHomePage = () => {
     const theme = useTheme();
     const mobile = useMediaQuery(theme.breakpoints.down('sm'));
     const showGlobalControls = !location.pathname.startsWith('/admin/settings');
-    const projectEditPath = location.pathname.match(/^\/admin\/projects\/(\d+)\/edit\/?$/);
-    const backFallback = projectEditPath
-        ? `/admin/projects/${projectEditPath[1]}`
+    const editorProjectID = location.pathname.replace(/\/$/, '') === adminProjectEditorPath
+        ? new URLSearchParams(location.search).get('projectID')
+        : null;
+    const backFallback = editorProjectID && /^\d+$/.test(editorProjectID)
+        ? projectPathFor({ isAdmin: true }, editorProjectID)
         : location.pathname.startsWith('/admin/projects/') && location.pathname.replace(/\/$/, '') !== '/admin/projects/active'
             ? '/admin/projects/active'
             : '/admin';

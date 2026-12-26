@@ -11,14 +11,16 @@ import { formatMoney } from '../../model';
 import { useAuth } from '../../Components/AuthContext';
 import { PageContainer, PageHeader, PageSections } from '../../shared/components/layout';
 import { MetricSummary } from '../../shared/components/metrics';
-import { projectPathFor, workOrderPathFor } from '../../shared/routing/rolePaths';
+import { adminProjectEditPath, projectPathFor, workOrderPathFor } from '../../shared/routing/rolePaths';
 import { AppAlert, icons } from '../../shared/icons';
 import ProjectList from './components/ProjectList';
 import ProjectForm from './components/ProjectForm';
 import ProjectWorkspace from './components/ProjectWorkspace';
 import useProjectsPage from './hooks/useProjectsPage';
 
-function PortfolioSummary({ projects }) {
+export const projectLabel = project => project.projectName || `Project #${project.projectID}`;
+
+export function PortfolioSummary({ projects }) {
   const metrics = [
     {
       label: 'Active Projects',
@@ -49,7 +51,7 @@ function PortfolioSummary({ projects }) {
   return <MetricSummary metrics={metrics} ariaLabel="Project summary" />;
 }
 
-const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
+const ProjectPageContent = ({ mode, title, subtitle, routeProjectID, onCancel, onProjectUpdated }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const isWorkerEdit = mode === 'worker-edit';
@@ -89,10 +91,11 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
     routeProjectID,
     canManage,
     mode,
-    onSaved: project => {
-      const projectID = project?.projectID || (isEditing ? routeProjectID : null);
+    onProjectUpdated,
+    onSaved: isCreating ? project => {
+      const projectID = project?.projectID;
       navigate(projectID ? projectPathFor(user, projectID) : '/admin/projects/active', { replace: true });
-    },
+    } : undefined,
   });
 
   const projectWorkspace = selectedProject ? (
@@ -126,35 +129,21 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
     return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8 }}><CircularProgress /></Box>;
   }
 
-  const pageTitle = isEditing ? 'Edit Project'
-    : selectedProject ? selectedProject.projectName || `Project #${selectedProject.projectID}`
-      : title || (isCreating ? 'Project Planner' : isPortfolio ? 'Active Projects' : 'Project Workspace');
-
-  return (
-    <PageContainer>
-      <PageHeader
-        title={pageTitle}
-        titleActions={selectedProject && canManage && !isEditing && !selectedProject.archived && (
-          <Button component={Link} to={`/admin/projects/${selectedProject.projectID}/edit`} variant="outlined">
-            Edit Project
-          </Button>
-        )}
-        subtitle={selectedProject ? selectedProject.description : subtitle}
-        context={selectedProject && (
-          <Chip
-            size="small"
-            label={selectedProject.archived ? 'Archived' : (selectedProject.projectStatus || 'OPEN').replaceAll('_', ' ')}
-            sx={{ mb: 1 }}
-          />
-        )}
-      />
-      <PageSections>
+  const status = selectedProject && (
+    <Chip
+      size="small"
+      label={selectedProject.archived ? 'Archived' : (selectedProject.projectStatus || 'OPEN').replaceAll('_', ' ')}
+    />
+  );
+  const content = (
+    <>
       {message && <AppAlert severity={message.severity}>{message.text}</AppAlert>}
 
-      {(isCreating || isEditing) && <Stack direction="row" spacing={1}>
+      {(isCreating || (isEditing && routeProjectID)) && <Stack direction="row" spacing={1} alignItems="center">
           <Button component={Link} to={isEditing ? workspacePath : '/admin/projects/active'}>
             {isEditing ? 'Project Workspace' : 'Active Projects'}
           </Button>
+          {isEditing && status}
       </Stack>}
 
       {isCreating && <PortfolioSummary projects={visibleProjects} />}
@@ -179,18 +168,37 @@ const ProjectPageContent = ({ mode, title, subtitle, routeProjectID }) => {
           onChange={updateProjectForm}
           onReset={resetProjectForm}
           onSubmit={saveProject}
-          onCancel={() => navigate(workspacePath)}
+          onCancel={onCancel || (() => navigate(workspacePath))}
         />
       )}
 
       {projectWorkspace}
-      </PageSections>
+    </>
+  );
+
+  if (isEditing) return content;
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title={selectedProject ? projectLabel(selectedProject)
+          : title || (isCreating ? 'Project Planner' : isPortfolio ? 'Active Projects' : 'Project Workspace')}
+        titleActions={selectedProject && canManage && !selectedProject.archived && (
+          <Button component={Link} to={adminProjectEditPath(selectedProject.projectID)} variant="outlined">
+            Edit Project
+          </Button>
+        )}
+        subtitle={selectedProject ? selectedProject.description : subtitle}
+        context={status && <Box sx={{ mb: 1 }}>{status}</Box>}
+      />
+      <PageSections>{content}</PageSections>
     </PageContainer>
   );
 };
 
-const ProjectsPage = ({ mode = 'active', ...props }) => {
-  const { projectID } = useParams();
+const ProjectsPage = ({ mode = 'active', projectID: selectedProjectID, ...props }) => {
+  const params = useParams();
+  const projectID = selectedProjectID ?? params.projectID;
   return <ProjectPageContent key={`${mode}:${projectID || 'new'}`} mode={mode} routeProjectID={projectID} {...props} />;
 };
 

@@ -31,7 +31,7 @@ const formForProject = (project) => ({
   teamIDs: (project.teams || []).map(team => team.teamID),
 });
 
-const useProjectsPage = ({ routeProjectID, canManage, mode = 'active', onSaved }) => {
+const useProjectsPage = ({ routeProjectID, canManage, mode = 'active', onSaved, onProjectUpdated }) => {
   const [projects, setProjects] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
   const [teams, setTeams] = useState([]);
@@ -57,19 +57,22 @@ const useProjectsPage = ({ routeProjectID, canManage, mode = 'active', onSaved }
     setCommentType('GENERAL');
     setActionItemText('');
     try {
-      const workspace = mode === 'workspace' || mode === 'worker-edit' || mode === 'edit';
+      const workspace = mode === 'workspace' || mode === 'worker-edit' || (mode === 'edit' && routeProjectID);
+      const needsTeams = canManage && (mode === 'create' || workspace);
+      const hasRouteProject = routeProjectID && mode !== 'create';
       const [projectData, workOrderData, teamData, companyData] = await Promise.all([
-        routeProjectID && mode !== 'create' ? apiFetch(`/projects/${routeProjectID}`) : apiFetch('/projects'),
+        hasRouteProject ? apiFetch(`/projects/${routeProjectID}`) : apiFetch('/projects'),
         workspace ? apiFetch('/workorders') : Promise.resolve([]),
-        canManage && mode !== 'active' ? apiFetch('/teams') : Promise.resolve([]),
+        needsTeams ? apiFetch('/teams') : Promise.resolve([]),
         canManage && workspace ? apiFetch('/companies') : Promise.resolve([]),
       ]);
       if (sequence !== loadSequence.current) return;
-      setProjects(routeProjectID && mode !== 'create' ? (projectData ? [projectData] : []) : projectData);
+      setProjects(hasRouteProject ? (projectData?.projectID ? [projectData] : []) : projectData);
       if (mode === 'edit' && projectData?.projectID) setProjectForm(formForProject(projectData));
       setWorkOrders(workOrderData);
       setTeams(teamData);
       setCompanies(companyData.filter(company => !company.archived));
+      return hasRouteProject ? projectData : undefined;
     } catch (error) {
       if (sequence === loadSequence.current) setMessage({ severity: 'error', text: error.message });
     } finally {
@@ -103,8 +106,13 @@ const useProjectsPage = ({ routeProjectID, canManage, mode = 'active', onSaved }
     setMessage(null);
     try {
       const updated = await apiFetch(path, options);
-      if (updated?.projectID) replaceProject(updated);
-      else await loadData();
+      if (updated?.projectID) {
+        replaceProject(updated);
+        onProjectUpdated?.(updated);
+      } else {
+        const refreshed = await loadData();
+        if (refreshed?.projectID) onProjectUpdated?.(refreshed);
+      }
       setMessage({ severity: 'success', text: successText });
       return { success: true, project: updated };
     } catch (error) {
@@ -203,6 +211,7 @@ const useProjectsPage = ({ routeProjectID, canManage, mode = 'active', onSaved }
     loading,
     saving,
     message,
+    replaceProject,
     updateProjectForm: changes => setProjectForm(current => ({ ...current, ...changes })),
     resetProjectForm: () => setProjectForm(emptyProjectForm),
     saveProject,

@@ -58,6 +58,14 @@ test('expands the active project group and marks its current route', () => {
   expect(screen.getByRole('link', { name: 'Project Planner' }).getAttribute('href')).toBe('/admin/projects/new');
 });
 
+test('marks Project Editor as current on its route', () => {
+  renderSidebar('/admin/projects/edit');
+
+  const editor = screen.getByRole('link', { name: 'Project Editor' });
+  expect(editor.getAttribute('href')).toBe('/admin/projects/edit');
+  expect(editor.getAttribute('aria-current')).toBe('page');
+});
+
 test('keeps archived projects in the existing Archive section', () => {
   renderSidebar('/admin/archive/projects');
 

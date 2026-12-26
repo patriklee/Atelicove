@@ -1,8 +1,9 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { AuthProvider } from '../Components/AuthContext';
 import { AdminRoute, PublicRoute, WorkerRoute } from '../Components/ProtectedRoute';
 import { BackNavigationProvider } from '../shared/components/navigation/BackNavigation';
+import { adminProjectEditPath } from '../shared/routing/rolePaths';
 
 // Public pages
 import LoginPage from '../Components/LoginPage';
@@ -18,7 +19,7 @@ import {
 } from '../features/companies';
 import { Documents } from '../features/documents';
 import { ArchivedProjects, ProjectsPage } from '../features/projects';
-import { ProjectStudioPage } from '../features/projectStudio';
+import { ProjectEditorPage, ProjectStudioPage } from '../features/projectStudio';
 import {
   ActiveWorkers,
   ArchivedWorkers,
@@ -37,8 +38,10 @@ import {
   WorkerBillingPage,
 } from '../features/workOrders';
 
-// Worker pages
-
+function LegacyProjectEditorRedirect() {
+  const { projectID } = useParams();
+  return <Navigate to={adminProjectEditPath(projectID)} replace />;
+}
 
 function AppRoutes() {
   return (
@@ -76,8 +79,9 @@ function AppRoutes() {
               <Route path="my-assignments/:workOrderID" element={<MyWorkOrderDetail />} />
               <Route path="projects/active" element={<ProjectsPage mode="active" title="Active Projects" subtitle="Browse and manage the project portfolio." />} />
               <Route path="projects/new" element={<ProjectStudioPage />} />
+              <Route path="projects/edit" element={<ProjectEditorPage />} />
               <Route path="projects/:projectID" element={<ProjectsPage mode="workspace" title="Project Workspace" />} />
-              <Route path="projects/:projectID/edit" element={<ProjectsPage mode="edit" title="Project Editor" />} />
+              <Route path="projects/:projectID/edit" element={<LegacyProjectEditorRedirect />} />
 			  <Route path="workorders" element={<WorkOrders />} />
               <Route path="workorders/:workOrderID" element={<WorkOrderDetail />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />

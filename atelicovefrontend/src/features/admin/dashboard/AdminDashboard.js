@@ -474,7 +474,7 @@ export function AdminGlobalControls({ dashboard, sx }) {
   const visibleAlerts = workQueue.map(getVisibleAlert).filter(entry => entry.count > 0);
   const closeRecord = (_event, reason) => {
     setSelectedAlertRecord(null);
-    if (reason === 'backdropClick') setSelectedAlertID(null);
+    if (reason === 'backdropClick' || reason === 'edit') setSelectedAlertID(null);
   };
 
   return (

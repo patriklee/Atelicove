@@ -8,6 +8,12 @@ export const projectPathFor = (user, projectID) => (
     : `/worker/projects/${projectID}/edit`
 );
 
+export const adminProjectEditorPath = '/admin/projects/edit';
+
+export const adminProjectEditPath = (projectID) => (
+  `${adminProjectEditorPath}?projectID=${encodeURIComponent(projectID)}`
+);
+
 export const workOrderPathFor = (user, workOrderID) => (
   user?.isAdmin
     ? `/admin/workorders/${workOrderID}`

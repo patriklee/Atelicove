@@ -46,11 +46,10 @@ function SummaryLabel({ icon, children }) {
   );
 }
 
-const plannerSteps = [
+const projectSteps = [
   'Details',
   'Budget & Schedule',
   'Teams & Resources',
-  'Review & Create',
 ];
 
 const projectTemplates = [
@@ -95,6 +94,9 @@ const suggestedWorkOrders = [
 
 export default function ProjectForm({ form, project, teams, saving, onChange, onReset, onSubmit, mode = 'create', onCancel }) {
   const isEditing = mode === 'edit';
+  const reviewTitle = isEditing ? 'Review & Save' : 'Review & Create';
+  const summaryLabel = isEditing ? 'Edit summary' : 'Planning summary';
+  const readinessLabel = isEditing ? 'Project readiness' : 'Planning readiness';
   const [selectedTemplate, setSelectedTemplate] = useState('blank');
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const readinessItems = [
@@ -106,7 +108,6 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
   const completedItems = readinessItems.filter(item => item.complete).length;
   const readiness = Math.round((completedItems / readinessItems.length) * 100);
   const selectedTeams = teams.filter(team => form.teamIDs.map(Number).includes(Number(team.teamID)));
-  const workOrderCount = project?.workOrders?.length;
   const readinessMessage = readiness === 100
     ? 'Ready to save and begin planning work.'
     : readiness >= 50
@@ -158,7 +159,7 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
               <Box sx={{ color: 'brand.secondary', display: 'flex' }}>
                 <AppIcon icon={icons.projectStudio} />
               </Box>
-              <Typography variant="h5" component="h2">{isEditing ? 'Project Configuration' : 'Project Planner'}</Typography>
+              <Typography variant="h5" component="h2">{isEditing ? 'Edit' : 'Create'}</Typography>
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {isEditing ? `Update the details for project #${form.projectID}.` : 'Shape the project details before work begins.'}
@@ -167,9 +168,9 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
         </Stack>
       </Box>
 
-      {!isEditing && <Box
+      <Box
         component="ol"
-        aria-label="Project planning sequence"
+        aria-label={isEditing ? 'Project editing sequence' : 'Project planning sequence'}
         sx={{
           m: 0,
           p: { xs: 2, md: 3 },
@@ -182,7 +183,7 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
           bgcolor: 'background.paper',
         }}
       >
-        {plannerSteps.map((step, index) => (
+        {[...projectSteps, reviewTitle].map((step, index) => (
           <Box
             component="li"
             key={step}
@@ -225,12 +226,12 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
             </Box>
           </Box>
         ))}
-      </Box>}
+      </Box>
 
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: isEditing ? 'minmax(0, 1fr)' : { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(310px, 0.8fr)' },
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(310px, 0.8fr)' },
           alignItems: 'stretch',
         }}
       >
@@ -330,12 +331,14 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
 
           <Divider />
 
-          {!isEditing && <Box>
-            <Typography variant="subtitle1">Review & Create</Typography>
+          <Box>
+            <Typography variant="subtitle1">{reviewTitle}</Typography>
             <Typography variant="body2" color="text.secondary">
-              Check the planning summary, then create the project when the supported details are ready.
+              {isEditing
+                ? 'Check the project summary, then save your changes.'
+                : 'Check the planning summary, then create the project when the supported details are ready.'}
             </Typography>
-          </Box>}
+          </Box>
           <Stack direction={{ xs: 'column-reverse', sm: 'row' }} justifyContent="flex-end" spacing={1}>
             {isEditing ? (
               onCancel && <Button variant="text" color="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
@@ -348,9 +351,9 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
           </Stack>
         </Stack>
 
-        {!isEditing && <Box
+        <Box
           component="aside"
-          aria-label="Planning summary"
+          aria-label={summaryLabel}
           sx={{
             p: { xs: 2, md: 3 },
             bgcolor: 'background.subtle',
@@ -361,9 +364,11 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
         >
           <Stack spacing={2.25}>
             <Box>
-              <Typography variant="h6">Planning Summary</Typography>
+              <Typography variant="h6">{isEditing ? 'Edit Summary' : 'Planning Summary'}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                A live, local view of the current plan. No save is required.
+                {isEditing
+                  ? 'A preview of the project details as you edit.'
+                  : 'A live, local view of the current plan. No save is required.'}
               </Typography>
             </Box>
             <Divider />
@@ -388,7 +393,7 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
             <Box sx={snapshotRowSx}>
               <SummaryLabel icon={icons.workOrders}>Linked work orders</SummaryLabel>
               <Typography variant="body2" fontWeight={600}>
-                {workOrderCount == null ? 'Assigned after creation' : workOrderCount}
+                {isEditing ? (project?.workOrders?.length ?? 0) : 'Assigned after creation'}
               </Typography>
             </Box>
             {selectedTeams.length > 0 && (
@@ -404,7 +409,7 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
               </Stack>
             )}
             <Divider />
-            <Box>
+            {!isEditing && <Box>
               <Typography variant="subtitle2">Suggested Work Orders</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                 Select optional planning prompts. They will not create or save work orders.
@@ -433,22 +438,22 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
                   ? `${selectedSuggestions.length} selected for planning`
                   : 'No suggestions selected'}
               </Typography>
-            </Box>
-            <Divider />
+            </Box>}
+            {!isEditing && <Divider />}
             <Box>
               <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
-                <Typography variant="subtitle2">Planning readiness</Typography>
+                <Typography variant="subtitle2">{readinessLabel}</Typography>
                 <Typography variant="subtitle2" color="primary.dark">{readiness}%</Typography>
               </Stack>
               <LinearProgress
                 variant="determinate"
                 value={readiness}
-                aria-label={`Planning readiness ${readiness} percent`}
+                aria-label={`${readinessLabel} ${readiness} percent`}
                 sx={{ mt: 1, height: 7, borderRadius: 99 }}
               />
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {!isEditing && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 {readinessMessage}
-              </Typography>
+              </Typography>}
             </Box>
             <Stack spacing={0.75}>
               {readinessItems.map(item => (
@@ -461,7 +466,7 @@ export default function ProjectForm({ form, project, teams, saving, onChange, on
               ))}
             </Stack>
           </Stack>
-        </Box>}
+        </Box>
       </Box>
     </Paper>
   );

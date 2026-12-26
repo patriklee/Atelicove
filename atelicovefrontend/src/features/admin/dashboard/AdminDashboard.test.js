@@ -92,7 +92,7 @@ test.each(['Edit', 'Close', 'Escape', 'backdrop'])('opens project information fr
   expect(within(dialog).getAllByRole('button')).toEqual([editButton, closeButton]);
   expect(within(dialog).queryByText('Project Work Orders')).toBeNull();
   if (method === 'Edit') fireEvent.click(editButton);
-  if (method === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
+  else if (method === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
   else if (method === 'backdrop') {
     // eslint-disable-next-line testing-library/no-node-access -- MUI handles backdrop clicks on the dialog container.
     const backdropTarget = dialog.parentElement;
@@ -102,7 +102,7 @@ test.each(['Edit', 'Close', 'Escape', 'backdrop'])('opens project information fr
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByRole('table', { name: 'Project health overview' })).toBe(table);
   expect(button).toHaveFocus();
-  expect(mockNavigate.mock.calls).toEqual(method === 'Edit' ? [['/admin/projects/2/edit']] : []);
+  expect(mockNavigate.mock.calls).toEqual(method === 'Edit' ? [['/admin/projects/edit?projectID=2']] : []);
 });
 
 test('opens a work order summary from Alerts and returns to the alert list on close', async () => {
@@ -156,7 +156,7 @@ test('opens a work order summary from Alerts and returns to the alert list on cl
   expect(await screen.findByRole('table', { name: 'Work orders awaiting review records' })).toBe(alertsTable);
 });
 
-test.each(['Close', 'backdrop'])('opens the project summary from Alerts and handles %s', async method => {
+test.each(['Close', 'backdrop', 'Edit'])('opens the project summary from Alerts and handles %s', async method => {
   const project = {
     projectID: 2,
     projectName: 'Office Renovation',
@@ -182,7 +182,11 @@ test.each(['Close', 'backdrop'])('opens the project summary from Alerts and hand
   expect(within(summary).getByText(project.description)).toBeTruthy();
   expect(within(summary).getByRole('button', { name: 'Edit' })).toBeTruthy();
   expect(mockNavigate).not.toHaveBeenCalled();
-  if (method === 'backdrop') {
+  if (method === 'Edit') {
+    fireEvent.click(within(summary).getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/projects/edit?projectID=2');
+  } else if (method === 'backdrop') {
     // eslint-disable-next-line testing-library/no-node-access -- MUI handles backdrop clicks on the dialog container.
     const backdropTarget = summary.parentElement;
     fireEvent.mouseDown(backdropTarget);
@@ -193,7 +197,7 @@ test.each(['Close', 'backdrop'])('opens the project summary from Alerts and hand
     fireEvent.click(within(summary).getByRole('button', { name: 'Close' }));
     expect(await screen.findByRole('table', { name: 'Projects awaiting review records' })).toBe(alertsTable);
   }
-  expect(mockNavigate).not.toHaveBeenCalled();
+  if (method !== 'Edit') expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test('clears only the selected detail row and keeps it cleared after signing in again', () => {

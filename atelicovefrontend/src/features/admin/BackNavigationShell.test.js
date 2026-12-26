@@ -43,12 +43,13 @@ test.each([
 });
 
 test.each([
-  ['/admin/projects/2/edit', '/admin/projects/2'],
-  ['/admin/projects/2', '/admin/projects/active'],
-  ['/admin/projects/new', '/admin/projects/active'],
-  ['/admin/projects/active', '/admin'],
-])('uses a project-specific fallback for %s', (pathname, fallback) => {
-  useLocation.mockReturnValue({ pathname });
+  ['/admin/projects/edit', '?projectID=2', '/admin/projects/2'],
+  ['/admin/projects/edit', '', '/admin/projects/active'],
+  ['/admin/projects/2', '', '/admin/projects/active'],
+  ['/admin/projects/new', '', '/admin/projects/active'],
+  ['/admin/projects/active', '', '/admin'],
+])('uses a project-specific fallback for %s%s', (pathname, search, fallback) => {
+  useLocation.mockReturnValue({ pathname, search });
   render(<AdminHomePage />);
   expect(screen.getByRole('button', { name: 'Back' }).getAttribute('data-fallback')).toBe(fallback);
 });
